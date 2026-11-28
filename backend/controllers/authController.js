@@ -1,7 +1,8 @@
-
 const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const googleOAuthClient = require("../config/googleOAuth");
+const googleMobileOAuthClient = require("../config/googleMobileOAuth");
+const OAuthCode = require("../models/OAuthCode");
 const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 
@@ -343,5 +344,215 @@ module.exports = {
   loginUser,
   googleLogin,
   googleCallback,
-  getGoogleAuthSession
+  getGoogleAuthSession,
+  mobileGoogleLogin,
+  mobileGoogleCallback,
+  exchangeMobileGoogleCode
+};
+
+
+// ==========================================
+// 6. MOBILE GOOGLE AUTHENTICATION
+// ==========================================
+
+const mobileGoogleLogin = async (req, res) => {
+  try {
+    const { codeVerifier, codeChallenge } =
+      await googleMobileOAuthClient.generateCodeVerifierAsync();
+
+    const state = crypto.randomBytes(32).toString("hex");
+
+    req.session.mobileOAuthState = state;
+    req.session.mobileCodeVerifier = codeVerifier;
+
+    const authorizationUrl = googleMobileOAuthClient.generateAuthUrl({
+      access_type: "online",
+      scope: ["openid", "email", "profile"],
+      state,
+      code_challenge: codeChallenge,
+      code_challenge_method: "S256"
+    });
+
+    return res.redirect(authorizationUrl);
+
+  } catch (error) {
+    console.error("Mobile Google login error:", error.message);
+
+    return res.redirect("djidatechstore://auth?error=login_failed");
+  }
+};
+
+
+// ==========================================
+// 7. MOBILE GOOGLE CALLBACK
+// ==========================================
+
+const mobileGoogleCallback = async (req, res) => {
+  try {
+    const { code, state, error: oauthError } = req.query;
+
+    if (oauthError) {
+      return res.redirect("djidatechstore://auth?error=google_denied");
+    }
+
+    if (
+      !code ||
+      !state ||
+      !req.session ||
+      state !== req.session.mobileOAuthState
+    ) {
+      return res.redirect("djidatechstore://auth?error=invalid_state");
+    }
+
+    const codeVerifier = req.session.mobileCodeVerifier;
+
+    if (!codeVerifier) {
+      return res.redirect("djidatechstore://auth?error=missing_verifier");
+    }
+
+    delete req.session.mobileOAuthState;
+    delete req.session.mobileCodeVerifier;
+
+    const { tokens } = await googleMobileOAuthClient.getToken({
+      code,
+      codeVerifier
+    });
+
+    if (!tokens.id_token) {
+      return res.redirect("djidatechstore://auth?error=missing_token");
+    }
+
+    const ticket = await googleMobileOAuthClient.verifyIdToken({
+      idToken: tokens.id_token,
+      audience: process.env.GOOGLE_CLIENT_ID
+    });
+
+    const payload = ticket.getPayload();
+
+    if (
+      !payload ||
+      !payload.sub ||
+      !payload.email ||
+      payload.email_verified !== true
+    ) {
+      return res.redirect("djidatechstore://auth?error=invalid_account");
+    }
+
+    const googleId = payload.sub;
+
+    let user = await User.findOne({ googleId });
+
+    if (!user) {
+      const normalizedEmail = payload.email.toLowerCase().trim();
+
+      const existingUser = await User.findOne({
+        email: normalizedEmail
+      });
+
+      // Do not automatically link an existing password account.
+      if (existingUser) {
+        return res.redirect("djidatechstore://auth?error=account_exists");
+      }
+
+      user = await User.create({
+        name: payload.name || "Google User",
+        email: normalizedEmail,
+        googleId
+      });
+    }
+
+    // Generate a random, one-time authorization code.
+    const temporaryCode = crypto.randomBytes(32).toString("hex");
+
+    // Store only its SHA-256 hash in MongoDB.
+    const codeHash = crypto
+      .createHash("sha256")
+      .update(temporaryCode)
+      .digest("hex");
+
+    await OAuthCode.create({
+      codeHash,
+      userId: user._id,
+      expiresAt: new Date(Date.now() + 2 * 60 * 1000)
+    });
+
+    return res.redirect(
+      `djidatechstore://auth?code=${temporaryCode}`
+    );
+
+  } catch (error) {
+    console.error("Mobile Google callback error:", error.message);
+
+    return res.redirect("djidatechstore://auth?error=authentication_failed");
+  }
+};
+
+
+// ==========================================
+// 8. EXCHANGE MOBILE AUTHORIZATION CODE
+// ==========================================
+
+const exchangeMobileGoogleCode = async (req, res) => {
+  try {
+    const { code } = req.body;
+
+    if (!code || typeof code !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Authorization code is required."
+      });
+    }
+
+    const codeHash = crypto
+      .createHash("sha256")
+      .update(code)
+      .digest("hex");
+
+    // Atomically consume the code so it cannot be reused.
+    const authorization = await OAuthCode.findOneAndDelete({
+      codeHash,
+      expiresAt: { $gt: new Date() }
+    });
+
+    if (!authorization) {
+      return res.status(401).json({
+        success: false,
+        message: "Authorization code is invalid or expired."
+      });
+    }
+
+    const user = await User.findById(authorization.userId);
+
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "User account not found."
+      });
+    }
+
+    const token = jwt.sign(
+      { id: user._id },
+      process.env.JWT_SECRET,
+      { expiresIn: "1d" }
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Google login successful",
+      token,
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email
+      }
+    });
+
+  } catch (error) {
+    console.error("Mobile Google code exchange error:", error.message);
+
+    return res.status(500).json({
+      success: false,
+      message: "Could not complete Google authentication."
+    });
+  }
 };
