@@ -336,22 +336,6 @@ const getGoogleAuthSession = (req, res) => {
 
 
 // ==========================================
-// EXPORT CONTROLLERS
-// ==========================================
-
-module.exports = {
-  registerUser,
-  loginUser,
-  googleLogin,
-  googleCallback,
-  getGoogleAuthSession,
-  mobileGoogleLogin,
-  mobileGoogleCallback,
-  exchangeMobileGoogleCode
-};
-
-
-// ==========================================
 // 6. MOBILE GOOGLE AUTHENTICATION
 // ==========================================
 
@@ -555,4 +539,18 @@ const exchangeMobileGoogleCode = async (req, res) => {
       message: "Could not complete Google authentication."
     });
   }
+};
+// ==========================================
+// EXPORT CONTROLLERS
+// ==========================================
+
+module.exports = {
+  registerUser,
+  loginUser,
+  googleLogin,
+  googleCallback,
+  getGoogleAuthSession,
+  mobileGoogleLogin,
+  mobileGoogleCallback,
+  exchangeMobileGoogleCode
 };
