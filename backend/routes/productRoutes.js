@@ -3,7 +3,10 @@ const express = require("express");
 const router = express.Router();
 
 const Product = require("../models/Product");
-const protect = require("../middleware/authMiddleware");
+const {
+  protect,
+  requireAdmin
+} = require("../middleware/authMiddleware");
 
 // GET all products (PUBLIC)
 router.get("/", async (req, res) => {
@@ -47,8 +50,8 @@ router.get("/:id", async (req, res) => {
   }
 });
 
-// CREATE product (PROTECTED)
-router.post("/", protect, async (req, res) => {
+// CREATE product (ADMIN ONLY)
+router.post("/", protect, requireAdmin, async (req, res) => {
   try {
     const product = await Product.create(req.body);
 
@@ -66,8 +69,8 @@ router.post("/", protect, async (req, res) => {
   }
 });
 
-// UPDATE product (PROTECTED)
-router.put("/:id", protect, async (req, res) => {
+// UPDATE product (ADMIN ONLY)
+router.put("/:id", protect, requireAdmin, async (req, res) => {
   try {
     const product = await Product.findByIdAndUpdate(
       req.params.id,
@@ -96,8 +99,8 @@ router.put("/:id", protect, async (req, res) => {
   }
 });
 
-// DELETE product (PROTECTED)
-router.delete("/:id", protect, async (req, res) => {
+// DELETE product (ADMIN ONLY)
+router.delete("/:id", protect, requireAdmin, async (req, res) => {
   try {
     const product = await Product.findByIdAndDelete(req.params.id);
 

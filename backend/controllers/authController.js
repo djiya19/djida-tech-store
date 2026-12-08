@@ -1,3 +1,4 @@
+
 const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const googleOAuthClient = require("../config/googleOAuth");
@@ -55,7 +56,8 @@ const registerUser = async (req, res) => {
       user: {
         id: user._id,
         name: user.name,
-        email: user.email
+        email: user.email,
+        role: user.role || "user"
       }
     });
 
@@ -125,7 +127,8 @@ const loginUser = async (req, res) => {
       user: {
         id: user._id,
         name: user.name,
-        email: user.email
+        email: user.email,
+        role: user.role || "user"
       }
     });
 
@@ -180,13 +183,13 @@ const googleLogin = async (req, res) => {
 // ==========================================
 
 const googleCallback = async (req, res) => {
+  const frontendURL =
+    process.env.NODE_ENV === "production"
+      ? "https://djiya19.github.io/djida-tech-store/"
+      : "http://localhost:5173/djida-tech-store/";
+
   try {
     const { code, state, error: oauthError } = req.query;
-
-   const frontendURL =
-  process.env.NODE_ENV === "production"
-    ? "https://djiya19.github.io/djida-tech-store/"
-    : "http://localhost:5173/djida-tech-store/";
 
     if (oauthError) {
       return res.redirect(`${frontendURL}?auth=error`);
@@ -277,7 +280,8 @@ const googleCallback = async (req, res) => {
       user: {
         id: user._id,
         name: user.name,
-        email: user.email
+        email: user.email,
+        role: user.role || "user"
       }
     };
 
@@ -527,7 +531,8 @@ const exchangeMobileGoogleCode = async (req, res) => {
       user: {
         id: user._id,
         name: user.name,
-        email: user.email
+        email: user.email,
+        role: user.role || "user"
       }
     });
 
@@ -540,6 +545,8 @@ const exchangeMobileGoogleCode = async (req, res) => {
     });
   }
 };
+
+
 // ==========================================
 // EXPORT CONTROLLERS
 // ==========================================

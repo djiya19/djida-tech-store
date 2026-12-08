@@ -29,6 +29,13 @@ const userSchema = new mongoose.Schema(
       type: String,
       unique: true,
       sparse: true
+    },
+
+    // User permissions
+    role: {
+      type: String,
+      enum: ["user", "admin"],
+      default: "user"
     }
   },
   { timestamps: true }

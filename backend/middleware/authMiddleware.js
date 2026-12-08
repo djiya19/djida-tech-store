@@ -1,11 +1,12 @@
 
 const jwt = require("jsonwebtoken");
+const User = require("../models/User");
 
-const protect = (req, res, next) => {
+// Check whether the user is authenticated
+const protect = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
 
-    // Check whether the Authorization header exists
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
       return res.status(401).json({
         success: false,
@@ -13,26 +14,59 @@ const protect = (req, res, next) => {
       });
     }
 
-    // Extract the token
     const token = authHeader.split(" ")[1];
 
-    // Verify the token
+    // Verify the JWT
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    // Store the authenticated user's ID
+    // Get the latest user information from the database
+    const user = await User.findById(decoded.id);
+
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "User account not found."
+      });
+    }
+
     req.user = {
-      id: decoded.id
+      id: user._id,
+      role: user.role
     };
 
-    // Continue to the requested route
     next();
 
   } catch (error) {
-    return res.status(401).json({
+    if (error.name === "JsonWebTokenError" ||
+        error.name === "TokenExpiredError") {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid or expired token."
+      });
+    }
+
+    console.error("Authentication error:", error.message);
+
+    return res.status(500).json({
       success: false,
-      message: "Invalid or expired token."
+      message: "Authentication failed."
     });
   }
 };
 
-module.exports = protect;
+// Check whether the authenticated user is an administrator
+const requireAdmin = (req, res, next) => {
+  if (req.user?.role !== "admin") {
+    return res.status(403).json({
+      success: false,
+      message: "Access denied. Administrator privileges required."
+    });
+  }
+
+  next();
+};
+
+module.exports = {
+  protect,
+  requireAdmin
+};
