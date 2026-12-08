@@ -242,12 +242,10 @@ const googleCallback = async (req, res) => {
       return res.redirect(`${frontendURL}?auth=error`);
     }
 
-    // Find user using Google's unique identifier
     const googleId = payload.sub;
 
     let user = await User.findOne({ googleId });
 
-    // Create a new Google user if necessary
     if (!user) {
       const normalizedEmail = payload.email.toLowerCase().trim();
 
@@ -255,7 +253,7 @@ const googleCallback = async (req, res) => {
         email: normalizedEmail
       });
 
-      // Do not automatically link existing password accounts
+      // Do not automatically link an existing password account.
       if (existingUser) {
         return res.redirect(`${frontendURL}?auth=error`);
       }
@@ -267,7 +265,7 @@ const googleCallback = async (req, res) => {
       });
     }
 
-    // Generate our application's JWT
+    // Generate application JWT
     const token = jwt.sign(
       { id: user._id },
       process.env.JWT_SECRET,
@@ -379,6 +377,18 @@ const mobileGoogleCallback = async (req, res) => {
   try {
     const { code, state, error: oauthError } = req.query;
 
+    // Temporary diagnostics: never log authorization codes or secrets.
+    console.log("MOBILE_GOOGLE_CALLBACK_DIAGNOSTICS:", {
+      hasCode: Boolean(code),
+      hasState: Boolean(state),
+      hasSession: Boolean(req.session),
+      stateMatches: Boolean(
+        state && req.session && state === req.session.mobileOAuthState
+      ),
+      hasCodeVerifier: Boolean(req.session?.mobileCodeVerifier),
+      hasOAuthError: Boolean(oauthError)
+    });
+
     if (oauthError) {
       return res.redirect("djidatechstore://auth?error=google_denied");
     }
@@ -398,9 +408,11 @@ const mobileGoogleCallback = async (req, res) => {
       return res.redirect("djidatechstore://auth?error=missing_verifier");
     }
 
+    // Remove temporary OAuth values
     delete req.session.mobileOAuthState;
     delete req.session.mobileCodeVerifier;
 
+    // Exchange authorization code for Google tokens
     const { tokens } = await googleMobileOAuthClient.getToken({
       code,
       codeVerifier
@@ -410,6 +422,7 @@ const mobileGoogleCallback = async (req, res) => {
       return res.redirect("djidatechstore://auth?error=missing_token");
     }
 
+    // Verify Google's ID token
     const ticket = await googleMobileOAuthClient.verifyIdToken({
       idToken: tokens.id_token,
       audience: process.env.GOOGLE_CLIENT_ID
