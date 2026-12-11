@@ -1,4 +1,4 @@
-
+const { protect } = require("../middleware/authMiddleware");
 const express = require("express");
 const router = express.Router();
 
@@ -10,12 +10,15 @@ const {
   getGoogleAuthSession,
   mobileGoogleLogin,
   mobileGoogleCallback,
-  exchangeMobileGoogleCode
+  exchangeMobileGoogleCode,
+  getCurrentUser
 } = require("../controllers/authController");
 
 // Traditional authentication
 router.post("/register", registerUser);
 router.post("/login", loginUser);
+// Get current authenticated user
+router.get("/me", protect, getCurrentUser);
 
 // Website Google authentication
 router.get("/google", googleLogin);
