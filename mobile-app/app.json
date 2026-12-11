@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "Djida Tech Store",
+    "slug": "mobile-app",
+    "scheme": "djidatechstore",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/app-icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#F7F2E9",
+        "foregroundImage": "./assets/app-icon.png"
+      },
+      "package": "com.djiya21.mobileapp",
+      "versionCode": 6
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-status-bar"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "e5e24e47-a370-4f60-b70f-e58bf8c5bae2"
+      }
+    }
+  }
+}
