@@ -13,6 +13,7 @@ const connectDB = require("./config/db");
 const app = express();
 
 const isProduction = process.env.NODE_ENV === "production";
+const storeSettingsRoutes = require("./routes/storeSettingsRoutes");
 
 // Trust Render's reverse proxy for secure cookies
 if (isProduction) {
@@ -55,6 +56,7 @@ app.use("/api/auth/login", loginLimiter);
 // API routes (register only once)
 app.use("/api/products", productRoutes);
 app.use("/api/auth", authRoutes);
+app.use("/api/store-settings", storeSettingsRoutes);
 
 // Connect to MongoDB
 connectDB();
