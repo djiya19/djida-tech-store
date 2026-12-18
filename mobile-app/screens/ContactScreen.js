@@ -14,19 +14,49 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
+import * as SecureStore from 'expo-secure-store';
 
 import StoreHeader from '../components/StoreHeader';
 import api from '../services/api';
 
 export default function ContactScreen({ navigation }) {
+  const [user, setUser] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+
   const [settings, setSettings] = useState(null);
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
-  // Load public store contact information whenever this screen is focused.
   useFocusEffect(
     useCallback(() => {
       let active = true;
+
+      const loadProfile = async () => {
+        try {
+          const savedUser = await SecureStore.getItemAsync('userInfo');
+
+          if (active && savedUser) {
+            setUser(JSON.parse(savedUser));
+          }
+
+          const data = await api.get('/auth/me', true);
+
+          if (active && data?.user) {
+            setUser(data.user);
+
+            await SecureStore.setItemAsync(
+              'userInfo',
+              JSON.stringify(data.user)
+            );
+          }
+        } catch (error) {
+          console.log('Could not refresh customer profile:', error);
+        } finally {
+          if (active) {
+            setProfileLoading(false);
+          }
+        }
+      };
 
       const loadSettings = async () => {
         try {
@@ -51,6 +81,7 @@ export default function ContactScreen({ navigation }) {
         }
       };
 
+      loadProfile();
       loadSettings();
 
       return () => {
@@ -119,6 +150,9 @@ export default function ContactScreen({ navigation }) {
     openLink(url, 'Could not open Facebook.');
   };
 
+  // Identify the administrator.
+  const isAdmin = user?.role === 'admin';
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.container}>
@@ -136,6 +170,44 @@ export default function ContactScreen({ navigation }) {
           <Text style={styles.subtitle}>
             We&apos;d love to hear from you. Get in touch with Djida Tech Store.
           </Text>
+
+          {/* Customer profile — hidden for administrators */}
+          {!isAdmin && (
+            profileLoading && !user ? (
+              <View style={styles.profileLoading}>
+                <ActivityIndicator size="small" color="#B9674B" />
+                <Text style={styles.loadingText}>
+                  Loading your profile...
+                </Text>
+              </View>
+            ) : user ? (
+              <View style={styles.profileCard}>
+                <Text style={styles.profileHeading}>My Profile</Text>
+
+                <View style={styles.profileRow}>
+                  <View style={styles.avatar}>
+                    <Text style={styles.avatarText}>
+                      {user.name?.charAt(0)?.toUpperCase() || '?'}
+                    </Text>
+                  </View>
+
+                  <View style={styles.profileInfo}>
+                    <Text style={styles.customerName}>
+                      {user.name || 'Customer'}
+                    </Text>
+
+                    <Text style={styles.customerEmail}>
+                      {user.email || 'No email available'}
+                    </Text>
+
+                    <View style={styles.roleBadge}>
+                      <Text style={styles.roleText}>Customer</Text>
+                    </View>
+                  </View>
+                </View>
+              </View>
+            ) : null
+          )}
 
           {settingsLoading ? (
             <View style={styles.loadingContainer}>
@@ -158,22 +230,19 @@ export default function ContactScreen({ navigation }) {
 
               <TouchableOpacity
                 style={styles.retryButton}
-                onPress={() => {
-                  setLoadError(false);
-                  setSettingsLoading(true);
+                onPress={async () => {
+                  try {
+                    setSettingsLoading(true);
+                    setLoadError(false);
 
-                  api.get('/store-settings')
-                    .then((data) => {
-                      setSettings(data.settings);
-                      setLoadError(false);
-                    })
-                    .catch((error) => {
-                      console.log('Retry failed:', error);
-                      setLoadError(true);
-                    })
-                    .finally(() => {
-                      setSettingsLoading(false);
-                    });
+                    const data = await api.get('/store-settings');
+                    setSettings(data.settings);
+                  } catch (error) {
+                    console.log('Retry failed:', error);
+                    setLoadError(true);
+                  } finally {
+                    setSettingsLoading(false);
+                  }
                 }}
                 activeOpacity={0.8}
               >
@@ -194,7 +263,6 @@ export default function ContactScreen({ navigation }) {
               {settings.email ? (
                 <>
                   <View style={styles.contactDivider} />
-
                   <Text style={styles.contactLabel}>Email</Text>
 
                   <TouchableOpacity onPress={openEmail}>
@@ -212,7 +280,6 @@ export default function ContactScreen({ navigation }) {
               {settings.phone ? (
                 <>
                   <View style={styles.contactDivider} />
-
                   <Text style={styles.contactLabel}>Phone</Text>
 
                   <TouchableOpacity onPress={openPhone}>
@@ -242,9 +309,7 @@ export default function ContactScreen({ navigation }) {
               {settings.address ? (
                 <>
                   <View style={styles.contactDivider} />
-
                   <Text style={styles.contactLabel}>Address</Text>
-
                   <Text style={styles.contactValue}>
                     {settings.address}
                   </Text>
@@ -254,9 +319,7 @@ export default function ContactScreen({ navigation }) {
               {settings.openingHours ? (
                 <>
                   <View style={styles.contactDivider} />
-
                   <Text style={styles.contactLabel}>Opening Hours</Text>
-
                   <Text style={styles.contactValue}>
                     {settings.openingHours}
                   </Text>
@@ -266,7 +329,6 @@ export default function ContactScreen({ navigation }) {
               {settings.instagram ? (
                 <>
                   <View style={styles.contactDivider} />
-
                   <Text style={styles.contactLabel}>Instagram</Text>
 
                   <TouchableOpacity onPress={openInstagram}>
@@ -280,7 +342,6 @@ export default function ContactScreen({ navigation }) {
               {settings.facebook ? (
                 <>
                   <View style={styles.contactDivider} />
-
                   <Text style={styles.contactLabel}>Facebook</Text>
 
                   <TouchableOpacity onPress={openFacebook}>
@@ -336,6 +397,73 @@ const styles = StyleSheet.create({
     color: '#78695F',
     marginBottom: 18,
     lineHeight: 22,
+  },
+  profileCard: {
+    backgroundColor: '#FFFCF7',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E5D9CC',
+    padding: 20,
+    marginBottom: 18,
+  },
+  profileHeading: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#704C3B',
+    marginBottom: 16,
+  },
+  profileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  avatar: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#E8D7C5',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 15,
+  },
+  avatarText: {
+    fontSize: 28,
+    fontWeight: 'bold',
+    color: '#704C3B',
+  },
+  profileInfo: {
+    flex: 1,
+  },
+  customerName: {
+    fontSize: 17,
+    fontWeight: 'bold',
+    color: '#49372D',
+    marginBottom: 4,
+  },
+  customerEmail: {
+    fontSize: 13,
+    color: '#78695F',
+    marginBottom: 9,
+  },
+  roleBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#F1E7DB',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 15,
+  },
+  roleText: {
+    fontSize: 11,
+    fontWeight: 'bold',
+    color: '#704C3B',
+  },
+  profileLoading: {
+    backgroundColor: '#FFFCF7',
+    borderRadius: 20,
+    padding: 20,
+    marginBottom: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
   contactCard: {
     backgroundColor: '#FFFCF7',

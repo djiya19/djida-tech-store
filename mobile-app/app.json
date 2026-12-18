@@ -16,7 +16,7 @@
         "foregroundImage": "./assets/app-icon.png"
       },
       "package": "com.djiya21.mobileapp",
-      "versionCode": 6
+      "versionCode": 8
     },
     "web": {
       "favicon": "./assets/favicon.png"
